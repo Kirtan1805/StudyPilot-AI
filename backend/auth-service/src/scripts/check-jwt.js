@@ -1,18 +1,20 @@
-
-require("dotenv").config();
+const path = require("path");
+require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
 
 const jwt = require("jsonwebtoken");
 
-const token = process.env.TEST_JWT;
+// Accept the token as an argument, or fall back to TEST_JWT in .env.
+const token = process.argv[2] || process.env.TEST_JWT;
 
 if (!token) {
-  console.error("Usage: node src/config/test-jwt.js <token>");
+  console.error("Usage: npm run jwt:check -- <token>");
   process.exit(1);
 }
 
 try {
   const decoded = jwt.verify(token, process.env.JWT_SECRET, {
-    issuer: "studypilot-auth"
+    issuer: "studypilot-auth",
+    algorithms: ["HS256"]
   });
 
   console.log("JWT verified successfully!");

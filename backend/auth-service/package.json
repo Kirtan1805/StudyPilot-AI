@@ -1,14 +1,18 @@
 {
   "name": "auth-service",
   "version": "1.0.0",
-  "main": "index.js",
+  "description": "StudyPilot AI authentication service: register, login, JWT access tokens and rotating refresh tokens",
+  "main": "src/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "db:check": "node src/scripts/check-db.js",
+    "jwt:check": "node src/scripts/check-jwt.js",
+    "test": "echo \"No tests yet\" && exit 0"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
   "dependencies": {
     "bcrypt": "^6.0.0",
     "dotenv": "^18.0.5",

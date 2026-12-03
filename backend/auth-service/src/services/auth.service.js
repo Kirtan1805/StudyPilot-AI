@@ -1,44 +1,111 @@
-
 const bcrypt = require("bcrypt");
-const pool = require("../config/db");
-const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
+const jwt = require("jsonwebtoken");
+const pool = require("../config/db");
 
+// ─────────────────────────────────────────────
+// Settings (change them in ONE place)
+// ─────────────────────────────────────────────
+const BCRYPT_ROUNDS = 12;
+const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const JWT_ISSUER = "studypilot-auth";
+
+// A real bcrypt hash of a random value. Used so that a login for an unknown
+// email takes the same time as a login for a real account (timing attack fix).
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(
+  crypto.randomBytes(32).toString("hex"),
+  BCRYPT_ROUNDS
+);
+
+// ─────────────────────────────────────────────
+// Small helpers
+// ─────────────────────────────────────────────
+
+// Create an error that the controller can turn into an HTTP status.
+function createHttpError(statusCode, message) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+function normalizeEmail(email) {
+  return email.trim().toLowerCase();
+}
+
+// 64 random bytes as 128 hex characters.
 function generateRefreshToken() {
   return crypto.randomBytes(64).toString("hex");
 }
-async function registerUser(email, password) {
-  const normalizedEmail = email.trim().toLowerCase();
 
-  // Check whether this email is already registered.
+// Refresh tokens are stored as SHA-256 hashes, never in plain text.
+function hashToken(token) {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+function isValidRefreshTokenFormat(token) {
+  return typeof token === "string" && /^[a-f0-9]{128}$/i.test(token);
+}
+
+function getRefreshTokenExpiry() {
+  return new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+}
+
+function createAccessToken(userId, email) {
+  return jwt.sign(
+    { sub: userId, email },
+    process.env.JWT_SECRET,
+    {
+      algorithm: "HS256",
+      expiresIn: process.env.JWT_EXPIRES_IN || "15m",
+      issuer: JWT_ISSUER
+    }
+  );
+}
+
+// ─────────────────────────────────────────────
+// Register
+// ─────────────────────────────────────────────
+async function registerUser(email, password) {
+  const normalizedEmail = normalizeEmail(email);
+
+  // Quick check: gives a clean 409 in the normal case.
   const existingUser = await pool.query(
     "SELECT id FROM users WHERE LOWER(email) = $1",
     [normalizedEmail]
   );
 
   if (existingUser.rows.length > 0) {
-    const error = new Error("Email is already registered");
-    error.statusCode = 409;
-    throw error;
+    throw createHttpError(409, "Email is already registered");
   }
 
-  // Hash the password before storing it.
-  const passwordHash = await bcrypt.hash(password, 12);
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
-  // Insert the new user safely.
-  const result = await pool.query(
-    `INSERT INTO users (email, password_hash)
-     VALUES ($1, $2)
-     RETURNING id, email, email_verified, created_at`,
-    [normalizedEmail, passwordHash]
-  );
+  try {
+    const result = await pool.query(
+      `INSERT INTO users (email, password_hash)
+       VALUES ($1, $2)
+       RETURNING id, email, email_verified, created_at`,
+      [normalizedEmail, passwordHash]
+    );
 
-  return result.rows[0];
+    return result.rows[0];
+  } catch (error) {
+    // Two sign-ups with the same email at the same moment can both pass the
+    // check above. The unique index then blocks the second INSERT with
+    // PostgreSQL error code 23505 ("unique_violation").
+    if (error.code === "23505") {
+      throw createHttpError(409, "Email is already registered");
+    }
+
+    throw error;
+  }
 }
 
-// Add this function alongside your existing registerUser function.
+// ─────────────────────────────────────────────
+// Login
+// ─────────────────────────────────────────────
 async function loginUser(email, password) {
-  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedEmail = normalizeEmail(email);
 
   const result = await pool.query(
     `SELECT id, email, password_hash, email_verified
@@ -49,54 +116,27 @@ async function loginUser(email, password) {
 
   const user = result.rows[0];
 
-  // Use the same error for unknown email and incorrect password.
-  if (!user) {
-    const error = new Error("Invalid email or password");
-    error.statusCode = 401;
-    throw error;
-  }
-
+  // ALWAYS run bcrypt, even when the user doesn't exist or has no password
+  // (e.g. a Google account). Every failed login then takes about the same
+  // time, so attackers can't tell which emails are registered.
   const passwordMatches = await bcrypt.compare(
     password,
-    user.password_hash
+    user?.password_hash || DUMMY_PASSWORD_HASH
   );
 
-  if (!passwordMatches) {
-    const error = new Error("Invalid email or password");
-    error.statusCode = 401;
-    throw error;
+  if (!user || !user.password_hash || !passwordMatches) {
+    throw createHttpError(401, "Invalid email or password");
   }
-  // Generate a refresh token.
-const refreshToken = generateRefreshToken();
 
-// Store only its SHA-256 hash in PostgreSQL.
-const refreshTokenHash = crypto
-  .createHash("sha256")
-  .update(refreshToken)
-  .digest("hex");
+  // Create both tokens BEFORE saving, so a signing error never leaves an
+  // unused session row behind.
+  const accessToken = createAccessToken(user.id, user.email);
+  const refreshToken = generateRefreshToken();
 
-// Set the session expiration to 7 days.
-const expiresAt = new Date(
-  Date.now() + 7 * 24 * 60 * 60 * 1000
-);
-
-await pool.query(
-  `INSERT INTO sessions (user_id, refresh_token_hash, expires_at)
-   VALUES ($1, $2, $3)`,
-  [user.id, refreshTokenHash, expiresAt]
-);
-
-  
-  const accessToken = jwt.sign(
-    {
-      sub: user.id,
-      email: user.email
-    },
-    process.env.JWT_SECRET,
-    {
-      expiresIn: process.env.JWT_EXPIRES_IN || "15m",
-      issuer: "studypilot-auth"
-    }
+  await pool.query(
+    `INSERT INTO sessions (user_id, refresh_token_hash, expires_at)
+     VALUES ($1, $2, $3)`,
+    [user.id, hashToken(refreshToken), getRefreshTokenExpiry()]
   );
 
   return {
@@ -106,34 +146,26 @@ await pool.query(
       email_verified: user.email_verified
     },
     accessToken,
-     refreshToken
+    refreshToken
   };
 }
 
-
+// ─────────────────────────────────────────────
+// Refresh (rotation inside a locked transaction)
+// ─────────────────────────────────────────────
 async function refreshAccessToken(refreshToken) {
-  if (
-    typeof refreshToken !== "string" ||
-    !/^[a-f0-9]{128}$/i.test(refreshToken)
-  ) {
-    const error = new Error("Invalid refresh token");
-    error.statusCode = 401;
-    throw error;
+  if (!isValidRefreshTokenFormat(refreshToken)) {
+    throw createHttpError(401, "Invalid refresh token");
   }
 
   const client = await pool.connect();
   let transactionStarted = false;
 
   try {
-    const refreshTokenHash = crypto
-      .createHash("sha256")
-      .update(refreshToken)
-      .digest("hex");
-
     await client.query("BEGIN");
     transactionStarted = true;
 
-    // Lock the matching session to prevent concurrent reuse.
+    // Lock the matching session so two simultaneous refreshes can't both use it.
     const result = await client.query(
       `SELECT s.id, s.user_id, u.email
        FROM sessions s
@@ -142,54 +174,29 @@ async function refreshAccessToken(refreshToken) {
          AND s.expires_at > NOW()
          AND s.revoked_at IS NULL
        FOR UPDATE OF s`,
-      [refreshTokenHash]
+      [hashToken(refreshToken)]
     );
 
     const session = result.rows[0];
 
     if (!session) {
-      const error = new Error("Invalid or expired refresh token");
-      error.statusCode = 401;
-      throw error;
+      throw createHttpError(401, "Invalid or expired refresh token");
     }
 
-    // Generate replacement refresh token.
     const newRefreshToken = generateRefreshToken();
+    const accessToken = createAccessToken(session.user_id, session.email);
 
-    const newRefreshTokenHash = crypto
-      .createHash("sha256")
-      .update(newRefreshToken)
-      .digest("hex");
-
-    const expiresAt = new Date(
-      Date.now() + 7 * 24 * 60 * 60 * 1000
-    );
-
-    // Revoke the old session.
+    // Revoke the old session…
     await client.query(
-      `UPDATE sessions
-       SET revoked_at = NOW()
-       WHERE id = $1`,
+      "UPDATE sessions SET revoked_at = NOW() WHERE id = $1",
       [session.id]
     );
 
-    // Store only the replacement token hash.
+    // …and store the replacement.
     await client.query(
       `INSERT INTO sessions (user_id, refresh_token_hash, expires_at)
        VALUES ($1, $2, $3)`,
-      [session.user_id, newRefreshTokenHash, expiresAt]
-    );
-
-    const accessToken = jwt.sign(
-      {
-        sub: session.user_id,
-        email: session.email
-      },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: process.env.JWT_EXPIRES_IN || "15m",
-        issuer: "studypilot-auth"
-      }
+      [session.user_id, hashToken(newRefreshToken), getRefreshTokenExpiry()]
     );
 
     await client.query("COMMIT");
@@ -199,7 +206,6 @@ async function refreshAccessToken(refreshToken) {
       accessToken,
       refreshToken: newRefreshToken
     };
-
   } catch (error) {
     if (transactionStarted) {
       try {
@@ -210,45 +216,28 @@ async function refreshAccessToken(refreshToken) {
     }
 
     throw error;
-
   } finally {
     client.release();
   }
 }
 
-
-
+// ─────────────────────────────────────────────
+// Logout (idempotent)
+// ─────────────────────────────────────────────
 async function logoutUser(refreshToken) {
-  if (
-    typeof refreshToken !== "string" ||
-    !/^[a-f0-9]{128}$/i.test(refreshToken)
-  ) {
-    const error = new Error("Invalid refresh token");
-    error.statusCode = 401;
-    throw error;
+  // If the token is malformed, unknown or already revoked, the user is
+  // effectively logged out already, so there is nothing to do.
+  if (!isValidRefreshTokenFormat(refreshToken)) {
+    return;
   }
 
-  const refreshTokenHash = crypto
-    .createHash("sha256")
-    .update(refreshToken)
-    .digest("hex");
-
-  const result = await pool.query(
+  await pool.query(
     `UPDATE sessions
      SET revoked_at = NOW()
      WHERE refresh_token_hash = $1
-       AND revoked_at IS NULL
-     RETURNING id`,
-    [refreshTokenHash]
+       AND revoked_at IS NULL`,
+    [hashToken(refreshToken)]
   );
-
-  if (result.rowCount === 0) {
-    const error = new Error("Invalid or already revoked refresh token");
-    error.statusCode = 401;
-    throw error;
-  }
-
-  return { success: true };
 }
 
 module.exports = {

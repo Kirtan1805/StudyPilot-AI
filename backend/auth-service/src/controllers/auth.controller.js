@@ -162,6 +162,7 @@ const logout = async (req, res) => {
       });
     }
 
+    // Always succeeds: logging out twice is still "logged out".
     await logoutUser(refreshToken);
 
     return res.status(200).json({
@@ -169,13 +170,6 @@ const logout = async (req, res) => {
       message: "Logout successful"
     });
   } catch (error) {
-    if (error.statusCode === 401) {
-      return res.status(401).json({
-        status: "error",
-        message: error.message
-      });
-    }
-
     console.error("Logout error:", error.message);
 
     return res.status(500).json({

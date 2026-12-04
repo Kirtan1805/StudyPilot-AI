@@ -1,9 +1,9 @@
-
 const {
   registerUser,
   loginUser,
   refreshAccessToken,
-  logoutUser
+  logoutUser,
+  getUserById
 } = require("../services/auth.service");
 
 const register = async (req, res) => {
@@ -179,9 +179,37 @@ const logout = async (req, res) => {
   }
 };
 
+const getMe = async (req, res) => {
+  try {
+    // req.user was set by authenticateToken from a VERIFIED token,
+    // so this id can be trusted (never take a user id from req.body).
+    const user = await getUserById(req.user.id);
+
+    if (!user) {
+      return res.status(404).json({
+        status: "error",
+        message: "User not found"
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      user
+    });
+  } catch (error) {
+    console.error("Get current user error:", error.message);
+
+    return res.status(500).json({
+      status: "error",
+      message: "Unable to load user"
+    });
+  }
+};
+
 module.exports = {
   register,
   login,
   refresh,
-  logout
+  logout,
+  getMe
 };

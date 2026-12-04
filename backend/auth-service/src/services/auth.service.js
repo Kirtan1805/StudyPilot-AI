@@ -240,9 +240,25 @@ async function logoutUser(refreshToken) {
   );
 }
 
+// ─────────────────────────────────────────────
+// Current user
+// ─────────────────────────────────────────────
+async function getUserById(userId) {
+  const result = await pool.query(
+    `SELECT id, email, email_verified, created_at
+     FROM users
+     WHERE id = $1`,
+    [userId]
+  );
+
+  // null if the user was deleted after the token was issued.
+  return result.rows[0] || null;
+}
+
 module.exports = {
   registerUser,
   loginUser,
   refreshAccessToken,
-  logoutUser
+  logoutUser,
+  getUserById
 };

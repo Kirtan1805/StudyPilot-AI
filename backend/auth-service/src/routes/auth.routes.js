@@ -2,6 +2,11 @@ const express = require("express");
 
 const { authenticateToken } = require("../middleware/auth.middleware");
 const {
+  loginLimiter,
+  registerLimiter,
+  refreshLimiter
+} = require("../middleware/rateLimit.middleware");
+const {
   register,
   login,
   refresh,
@@ -11,13 +16,13 @@ const {
 
 const router = express.Router();
 
-// Public routes
-router.post("/register", register);
-router.post("/login", login);
-router.post("/refresh", refresh);
+// Public routes (rate limited)
+router.post("/register", registerLimiter, register);
+router.post("/login", loginLimiter, login);
+router.post("/refresh", refreshLimiter, refresh);
 router.post("/logout", logout);
 
-// Protected routes (a valid access token is required)
+// Protected routes
 router.get("/me", authenticateToken, getMe);
 
 module.exports = router;

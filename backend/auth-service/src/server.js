@@ -14,19 +14,19 @@ const pool = require("./config/db");
 const PORT = Number(process.env.PORT) || 5001;
 const SHUTDOWN_TIMEOUT_MS = 10000;
 
-// 4. Start listening. Keep a reference so we can close it later.
-const server = app.listen(PORT, () => {
-  console.log(`Auth Service running on port ${PORT}`);
-});
-
-// 5. Clear message if the port is taken (e.g. the service is already running).
-server.on("error", (error) => {
-  if (error.code === "EADDRINUSE") {
-    console.error(`Port ${PORT} is already in use. Is the Auth Service already running?`);
-  } else {
-    console.error("Server error:", error.message);
+// 4. Start listening. In Express 5 the callback ALSO runs when starting fails,
+//    with the error as its first argument, so we must check it.
+const server = app.listen(PORT, (error) => {
+  if (error) {
+    if (error.code === "EADDRINUSE") {
+      console.error(`Port ${PORT} is already in use. Is the Auth Service already running?`);
+    } else {
+      console.error("Failed to start the Auth Service:", error.message);
+    }
+    process.exit(1);
   }
-  process.exit(1);
+
+  console.log(`Auth Service running on port ${PORT}`);
 });
 
 // 6. Graceful shutdown: stop accepting new requests, let current ones finish,

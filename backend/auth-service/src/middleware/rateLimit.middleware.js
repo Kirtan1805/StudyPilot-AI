@@ -49,7 +49,7 @@ const refreshLimiter = createLimiter({
 const globalLimiter = createLimiter({
   windowMs: ONE_MINUTE,
   limit: 100,
-  skip: (req) => req.path === "/health",
+  skip: (req) => req.path === "/health" || req.path === "/ready",
   message: "Too many requests. Please slow down."
 });
 

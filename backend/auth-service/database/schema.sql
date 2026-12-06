@@ -1,4 +1,3 @@
-
 -- 1. Store user accounts
 CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -36,3 +35,18 @@ CREATE TABLE IF NOT EXISTS sessions (
 -- Quickly find sessions belonging to a user
 CREATE INDEX IF NOT EXISTS sessions_user_id_idx
 ON sessions(user_id);
+
+
+-- 3. Keep users.updated_at current on every UPDATE
+CREATE OR REPLACE FUNCTION set_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER users_set_updated_at
+BEFORE UPDATE ON users
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();

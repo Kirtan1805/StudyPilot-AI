@@ -4,8 +4,9 @@ const morgan = require("morgan");
 const cors = require("cors");
 
 const { corsOptions } = require("./config/cors");
+const { services } = require("./config/services");
+const { createServiceProxy } = require("./proxy/createServiceProxy");
 const healthRoutes = require("./routes/health.routes");
-const authRoutes = require("./routes/auth.routes");
 const { notFound, errorHandler } = require("./middleware/error.middleware");
 
 const app = express();
@@ -13,19 +14,22 @@ const app = express();
 // 1. Security headers.
 app.use(helmet());
 
-// 2. CORS: decide which websites may call the gateway from a browser.
-//    It also answers browser "preflight" OPTIONS requests automatically.
+// 2. CORS (also answers browser preflight OPTIONS requests).
 app.use(cors(corsOptions));
 
 // 3. Request logging.
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 
-
-// 4. Routes.
+// 4. The gateway's own routes: /health and /ready.
 app.use("/", healthRoutes);
-app.use("/api/auth", authRoutes);
 
-// 5. JSON 404 and error handler (always last).
+// 5. Forward each prefix to its service, e.g. /api/auth/* → auth-service.
+//    No express.json() anywhere: bodies are streamed to services untouched.
+for (const service of services) {
+  app.use(service.prefix, createServiceProxy(service));
+}
+
+// 6. JSON 404 and error handler (always last).
 app.use(notFound);
 app.use(errorHandler);
 

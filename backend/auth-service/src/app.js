@@ -8,6 +8,7 @@ const { globalLimiter } = require("./middleware/rateLimit.middleware");
 const { notFound, errorHandler } = require("./middleware/error.middleware");
 
 const app = express();
+app.set("trust proxy", 1);
 
 // 1. Security headers.
 app.use(helmet());

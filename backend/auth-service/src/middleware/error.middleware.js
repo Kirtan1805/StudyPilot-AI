@@ -32,7 +32,7 @@ function errorHandler(err, req, res, next) {
 
   // Anything else is an unexpected bug: log the details for us,
   // but send the client a safe, generic message.
-  console.error("Unhandled error:", err);
+  console.error(`[${req.id}] Unhandled error:`, err);
 
   return res.status(500).json({
     status: "error",

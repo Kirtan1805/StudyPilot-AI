@@ -10,7 +10,7 @@ function errorHandler(err, req, res, next) {
     return next(err);
   }
 
-  console.error("Unhandled gateway error:", err);
+    console.error(`[${req.id}] Unhandled gateway error:`, err);
 
   return res.status(500).json({
     status: "error",

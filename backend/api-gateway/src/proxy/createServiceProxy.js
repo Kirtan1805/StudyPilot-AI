@@ -13,11 +13,12 @@ function createServiceProxy({ name, url }) {
         // (never append to it), so a client can't fake its IP by sending
         // its own X-Forwarded-For header to dodge rate limits.
         proxyReq.setHeader("X-Forwarded-For", req.ip);
+        proxyReq.setHeader("X-Request-Id", req.id);
       },
 
       // Runs if the service is down, unreachable or too slow.
       error: (error, req, res) => {
-        console.error(`[gateway] ${name} request failed:`, error.code || error.message);
+            console.error(`[${req.id}] ${name} request failed:`, error.code || error.message);
 
         if (res.headersSent) {
           res.end();

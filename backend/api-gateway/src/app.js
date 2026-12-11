@@ -8,6 +8,7 @@ const { services } = require("./config/services");
 const { createServiceProxy } = require("./proxy/createServiceProxy");
 const { requestId } = require("./middleware/requestId.middleware");
 const { globalLimiter } = require("./middleware/rateLimit.middleware");
+const { requireAuth } = require("./middleware/auth.middleware");
 const healthRoutes = require("./routes/health.routes");
 const { notFound, errorHandler } = require("./middleware/error.middleware");
 
@@ -38,8 +39,10 @@ app.use(globalLimiter);
 app.use("/", healthRoutes);
 
 // 7. Forward each prefix to its service, e.g. /api/auth/* → auth-service.
+//    Services marked requiresAuth get the token check BEFORE the proxy.
 for (const service of services) {
-  app.use(service.prefix, createServiceProxy(service));
+  const guards = service.requiresAuth ? [requireAuth] : [];
+  app.use(service.prefix, ...guards, createServiceProxy(service));
 }
 
 // 8. JSON 404 and error handler (always last).

@@ -1,0 +1,1 @@
+CREATE DATABASE studypilot_academic;

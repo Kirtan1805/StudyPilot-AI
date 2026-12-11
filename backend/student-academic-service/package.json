@@ -1,0 +1,21 @@
+{
+  "name": "student-academic-service",
+  "version": "1.0.0",
+  "description": "StudyPilot AI Student & Academic service: student profiles, semesters, subjects and marks",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "echo \"No tests yet\" && exit 0"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "morgan": "^1.12.1",
+    "pg": "^8.23.1"
+  }
+}

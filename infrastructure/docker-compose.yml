@@ -18,6 +18,8 @@ services:
     volumes:
       # Database files live here, so data survives container restarts.
       - postgres_data:/var/lib/postgresql/data
+      # Creates the extra databases (runs first: "00" sorts before "01").
+      - ./postgres/00-create-databases.sql:/docker-entrypoint-initdb.d/00-create-databases.sql:ro
       # Runs schema.sql automatically, but ONLY when the database is brand new.
       - ../backend/auth-service/database/schema.sql:/docker-entrypoint-initdb.d/01-auth-schema.sql:ro
 

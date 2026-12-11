@@ -1,7 +1,16 @@
-const REQUIRED_ENV_VARS = ["AUTH_SERVICE_URL", "CORS_ORIGINS"];
+const REQUIRED_ENV_VARS = [
+  "AUTH_SERVICE_URL",
+  "STUDENT_SERVICE_URL",
+  "CORS_ORIGINS",
+  "JWT_SECRET",
+  "INTERNAL_API_SECRET"
+];
 
 // Service addresses must be full http(s) URLs, e.g. http://localhost:5001
-const URL_ENV_VARS = ["AUTH_SERVICE_URL"];
+const URL_ENV_VARS = ["AUTH_SERVICE_URL", "STUDENT_SERVICE_URL"];
+
+// Secrets must be long enough that nobody can guess them.
+const SECRET_ENV_VARS = ["JWT_SECRET", "INTERNAL_API_SECRET"];
 
 function isHttpUrl(value) {
   try {
@@ -25,6 +34,13 @@ function validateEnv() {
   for (const key of URL_ENV_VARS) {
     if (!isHttpUrl(process.env[key])) {
       console.error(`${key} must be a full http(s) URL (for example http://localhost:5001).`);
+      process.exit(1);
+    }
+  }
+
+  for (const key of SECRET_ENV_VARS) {
+    if (process.env[key].length < 32) {
+      console.error(`${key} must be at least 32 characters long.`);
       process.exit(1);
     }
   }

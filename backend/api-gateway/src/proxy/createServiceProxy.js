@@ -1,5 +1,9 @@
 const { createProxyMiddleware } = require("http-proxy-middleware");
 
+// Identity headers that ONLY the gateway may set. Anything a client sends
+// with these names is removed, so nobody can pretend to be another user.
+const TRUSTED_HEADERS = ["x-user-id", "x-user-email", "x-internal-secret"];
+
 function createServiceProxy({ name, url }) {
   return createProxyMiddleware({
     target: url,          // where to forward, e.g. http://localhost:5001
@@ -9,16 +13,28 @@ function createServiceProxy({ name, url }) {
     on: {
       // Runs just before the request is sent to the service.
       proxyReq: (proxyReq, req) => {
-        // Tell the service who the REAL client is. We OVERWRITE the header
-        // (never append to it), so a client can't fake its IP by sending
-        // its own X-Forwarded-For header to dodge rate limits.
+        // 1. Strip identity headers sent by the client (they could be forged).
+        for (const header of TRUSTED_HEADERS) {
+          proxyReq.removeHeader(header);
+        }
+
+        // 2. Real client IP and request ID (always overwritten, never appended).
         proxyReq.setHeader("X-Forwarded-For", req.ip);
         proxyReq.setHeader("X-Request-Id", req.id);
+
+        // 3. Prove to the service that this request came through the gateway.
+        proxyReq.setHeader("X-Internal-Secret", process.env.INTERNAL_API_SECRET);
+
+        // 4. If the gateway verified a token, tell the service who the user is.
+        if (req.user) {
+          proxyReq.setHeader("X-User-Id", req.user.id);
+          proxyReq.setHeader("X-User-Email", req.user.email);
+        }
       },
 
       // Runs if the service is down, unreachable or too slow.
       error: (error, req, res) => {
-            console.error(`[${req.id}] ${name} request failed:`, error.code || error.message);
+        console.error(`[${req.id}] ${name} request failed:`, error.code || error.message);
 
         if (res.headersSent) {
           res.end();

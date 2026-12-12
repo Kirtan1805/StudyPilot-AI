@@ -1,7 +1,7 @@
 const express = require("express");
 const helmet = require("helmet");
 const morgan = require("morgan");
-
+const { requireJson } = require("./middleware/requireJson.middleware");
 const healthRoutes = require("./routes/health.routes");
 const studentRoutes = require("./routes/student.routes");
 const { requestId } = require("./middleware/requestId.middleware");
@@ -27,6 +27,7 @@ app.use(helmet());
 app.use(morgan(LOG_FORMAT));
 
 // 4. Parse JSON bodies (max 10 KB).
+app.use(requireJson);
 app.use(express.json({ limit: "10kb" }));
 
 // 5. Public routes: health checks.

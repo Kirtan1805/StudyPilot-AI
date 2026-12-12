@@ -29,7 +29,14 @@ function errorHandler(err, req, res, next) {
       message: "Request body is too large"
     });
   }
-
+  // Errors we created on purpose (see utils/httpError.js): safe to show.
+  if (err.expose && err.statusCode) {
+    return res.status(err.statusCode).json({
+      status: "error",
+      code: err.code,
+      message: err.message
+    });
+  }
   // Anything else is an unexpected bug: log the details for us,
   // but send the client a safe, generic message.
   console.error(`[${req.id}] Unhandled error:`, err);

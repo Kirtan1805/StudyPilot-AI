@@ -1,4 +1,10 @@
-const { Pool } = require("pg");
+const { Pool, types } = require("pg");
+
+// PostgreSQL DATE columns (type id 1082) hold a calendar day, like "2026-07-01".
+// By default pg turns them into JavaScript Date objects at LOCAL midnight, which
+// in India (UTC+5:30) prints as the PREVIOUS day: "2026-06-30T18:30:00.000Z".
+// Returning the plain text keeps the date exactly as stored.
+types.setTypeParser(1082, (value) => value);
 
 const pool = new Pool({
   host: process.env.DB_HOST,

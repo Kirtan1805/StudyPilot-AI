@@ -1,10 +1,13 @@
 const express = require("express");
 const helmet = require("helmet");
 const morgan = require("morgan");
-const { requireJson } = require("./middleware/requireJson.middleware");
+
 const healthRoutes = require("./routes/health.routes");
 const studentRoutes = require("./routes/student.routes");
+const semesterRoutes = require("./routes/semester.routes");
 const { requestId } = require("./middleware/requestId.middleware");
+const { requireJson } = require("./middleware/requireJson.middleware");
+const { requireGatewayUser } = require("./middleware/gatewayAuth.middleware");
 const { notFound, errorHandler } = require("./middleware/error.middleware");
 
 const app = express();
@@ -26,17 +29,21 @@ app.use(helmet());
 // 3. Request logging.
 app.use(morgan(LOG_FORMAT));
 
-// 4. Parse JSON bodies (max 10 KB).
+// 4. Bodies must be JSON, then parse them (max 10 KB).
 app.use(requireJson);
 app.use(express.json({ limit: "10kb" }));
 
-// 5. Public routes: health checks.
+// 5. Public routes: health checks (no user needed).
 app.use("/", healthRoutes);
 
-// 6. Protected routes: only users verified by the gateway.
-app.use("/", studentRoutes);
+// 6. EVERYTHING below this line needs a user verified by the gateway.
+app.use(requireGatewayUser);
 
-// 7. JSON 404 and the global error handler (always last).
+// 7. Protected routes.
+app.use("/", studentRoutes);
+app.use("/", semesterRoutes);
+
+// 8. JSON 404 and the global error handler (always last).
 app.use(notFound);
 app.use(errorHandler);
 

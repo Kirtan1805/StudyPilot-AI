@@ -5,6 +5,7 @@ const morgan = require("morgan");
 const healthRoutes = require("./routes/health.routes");
 const studentRoutes = require("./routes/student.routes");
 const semesterRoutes = require("./routes/semester.routes");
+const performanceRoutes = require("./routes/performance.routes");
 const { requestId } = require("./middleware/requestId.middleware");
 const { requireJson } = require("./middleware/requireJson.middleware");
 const { requireGatewayUser } = require("./middleware/gatewayAuth.middleware");
@@ -42,6 +43,7 @@ app.use(requireGatewayUser);
 // 7. Protected routes.
 app.use("/", studentRoutes);
 app.use("/", semesterRoutes);
+app.use("/", performanceRoutes);
 
 // 8. JSON 404 and the global error handler (always last).
 app.use(notFound);

@@ -6,6 +6,11 @@ const { Pool, types } = require("pg");
 // Returning the plain text keeps the date exactly as stored.
 types.setTypeParser(1082, (value) => value);
 
+// NUMERIC columns (type id 1700), like a score of 18.50, arrive as TEXT by
+// default ("18.50"), because NUMERIC can hold numbers too big for JavaScript.
+// Our scores are small, so turning them into normal numbers is safe.
+types.setTypeParser(1700, (value) => parseFloat(value));
+
 const pool = new Pool({
   host: process.env.DB_HOST,
   port: Number(process.env.DB_PORT),

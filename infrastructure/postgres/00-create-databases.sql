@@ -1,1 +1,2 @@
 CREATE DATABASE studypilot_academic;
+CREATE DATABASE studypilot_learning;

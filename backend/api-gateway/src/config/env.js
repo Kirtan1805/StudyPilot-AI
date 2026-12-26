@@ -1,13 +1,14 @@
 const REQUIRED_ENV_VARS = [
   "AUTH_SERVICE_URL",
   "STUDENT_SERVICE_URL",
+  "LEARNING_SERVICE_URL",
   "CORS_ORIGINS",
   "JWT_SECRET",
   "INTERNAL_API_SECRET"
 ];
 
 // Service addresses must be full http(s) URLs, e.g. http://localhost:5001
-const URL_ENV_VARS = ["AUTH_SERVICE_URL", "STUDENT_SERVICE_URL"];
+const URL_ENV_VARS = ["AUTH_SERVICE_URL", "STUDENT_SERVICE_URL", "LEARNING_SERVICE_URL"];
 
 // Secrets must be long enough that nobody can guess them.
 const SECRET_ENV_VARS = ["JWT_SECRET", "INTERNAL_API_SECRET"];
